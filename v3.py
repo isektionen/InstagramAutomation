@@ -27,17 +27,22 @@ response.raise_for_status()
 c = Calendar(response.text)
 
 # ============================================================
-# 2. Calculate this week's Monday–Sunday
+# 2. Calculate the target week's Monday–Sunday
 # ============================================================
-# WEEK_DATE (YYYY-MM-DD) picks the week containing that date; defaults to this week
+# WEEK_DATE (YYYY-MM-DD) picks the week containing that date. By default we use
+# the week containing tomorrow (Swedish time), so the Sunday evening run covers
+# the upcoming week and a manual run Mon–Sat covers the current week.
+stockholm_tz = ZoneInfo("Europe/Stockholm")
 week_date = os.environ.get("WEEK_DATE", "").strip()
-today = datetime.strptime(week_date, "%Y-%m-%d") if week_date else datetime.now()
-monday = today - timedelta(days=today.weekday())
+if week_date:
+    target = datetime.strptime(week_date, "%Y-%m-%d")
+else:
+    target = datetime.now(stockholm_tz).replace(tzinfo=None) + timedelta(days=1)
+monday = target - timedelta(days=target.weekday())
 sunday = monday + timedelta(days=6)
 monday = monday.replace(hour=0, minute=0, second=0, microsecond=0)
 sunday = sunday.replace(hour=23, minute=59, second=59, microsecond=999999)
 
-stockholm_tz = ZoneInfo("Europe/Stockholm")
 monday = monday.replace(tzinfo=stockholm_tz)
 sunday = sunday.replace(tzinfo=stockholm_tz)
 

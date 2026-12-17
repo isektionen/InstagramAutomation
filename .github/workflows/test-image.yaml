@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       week_date:
-        description: 'Optional date in the week to use (YYYY-MM-DD). Empty = this week'
+        description: 'Optional date in the week to use (YYYY-MM-DD). Empty = upcoming week on Sundays, else this week'
         required: false
         type: string
 

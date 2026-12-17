@@ -1,17 +1,42 @@
 name: Weekly Story Email
 
 on:
+  # Sunday 18:00 Swedish time. Cron is UTC only, so we schedule both candidates
+  # and the check_time job lets through the one matching 18:00 in Stockholm.
   schedule:
-    - cron: '0 8 * * MON'  # Every Monday at 08:00 UTC
+    - cron: '0 17 * * SUN'  # 18:00 in winter (CET, UTC+1)
+    - cron: '0 16 * * SUN'  # 18:00 in summer (CEST, UTC+2)
   workflow_dispatch:  # Also allow manual trigger
     inputs:
       week_date:
-        description: 'Optional date in the week to use (YYYY-MM-DD). Empty = this week'
+        description: 'Optional date in the week to use (YYYY-MM-DD). Empty = upcoming week on Sundays, else this week'
         required: false
         type: string
 
 jobs:
+  check_time:
+    runs-on: ubuntu-24.04
+    outputs:
+      run: ${{ steps.check.outputs.run }}
+    steps:
+      - id: check
+        env:
+          EVENT: ${{ github.event_name }}
+          SCHEDULE: ${{ github.event.schedule }}
+        run: |
+          offset=$(TZ=Europe/Stockholm date +%z)
+          if [ "$EVENT" != "schedule" ] \
+            || { [ "$offset" = "+0100" ] && [ "$SCHEDULE" = "0 17 * * SUN" ]; } \
+            || { [ "$offset" = "+0200" ] && [ "$SCHEDULE" = "0 16 * * SUN" ]; }; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Skipping: '$SCHEDULE' is not 18:00 in Stockholm (offset $offset)"
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+
   email_story:
+    needs: check_time
+    if: needs.check_time.outputs.run == 'true'
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout repo
