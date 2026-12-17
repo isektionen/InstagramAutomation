@@ -1,4 +1,4 @@
-name: Weekly Instagram Story
+name: Weekly Story Email
 
 on:
   schedule:
@@ -6,11 +6,11 @@ on:
   workflow_dispatch:  # Also allow manual trigger
 
 jobs:
-  post_story:
+  email_story:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repo
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
 
       - name: Install sv_SE.UTF-8 locale
         run: |
@@ -18,13 +18,6 @@ jobs:
           sudo apt-get install -y locales
           sudo locale-gen sv_SE.UTF-8
           sudo update-locale LANG=sv_SE.UTF-8
-          export LANG=sv_SE.UTF-8
-
-      - name: Restore Insta settings
-        run: |
-          echo "$IG_SESSION_B64" | base64 --decode > insta_settings.json
-        env:
-          IG_SESSION_B64: ${{ secrets.IG_SESSION_B64 }}
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -40,17 +33,20 @@ jobs:
         run: |
           python -m playwright install --with-deps chromium
 
-      - name: Run Instagram Story script
+      - name: Generate image and email it
         env:
-          BURNER_USERNAME: ${{ secrets.BURNER_USERNAME }}
-          BURNER_PASSWORD: ${{ secrets.BURNER_PASSWORD }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          MAIL_TO: ${{ secrets.MAIL_TO }}
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}  # optional, defaults to smtp.gmail.com
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}  # optional, defaults to 465
         run: python v3.py
 
-      # Save updated session back as artifact (for manual re-upload to secrets)
-      - name: Upload updated session
+      # Keep a copy of the image in the run as a backup
+      - name: Upload generated image
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: insta-session
-          path: insta_settings.json
-          retention-days: 7
+          name: weekly-event-image
+          path: weekly_events.png
+          retention-days: 14

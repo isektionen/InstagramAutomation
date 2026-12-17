@@ -3,22 +3,18 @@ import os
 import random
 import base64
 import logging
+import smtplib
+from email.message import EmailMessage
 from ics import Calendar
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 from jinja2 import Template
 from playwright.sync_api import sync_playwright
-from instagrapi import Client
-from instagrapi.exceptions import LoginRequired
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-IG_USERNAME = os.environ["BURNER_USERNAME"]
-IG_PASSWORD = os.environ["BURNER_PASSWORD"]
-
 OUTPUT_FILE = "weekly_events.png"
-SESSION_FILE = "insta_settings.json"
 
 # ============================================================
 # 1. Fetch calendar
@@ -127,78 +123,45 @@ with sync_playwright() as p:
 print("PNG generated: " + OUTPUT_FILE)
 
 # ============================================================
-# 7. Instagram login with session reuse
+# 7. Email the image to whoever posts the story
 # ============================================================
-def login_user():
-    """
-    Robust login following instagrapi best practices:
-    1. Try loading saved session
-    2. Validate with a test request
-    3. Fall back to fresh login if session is dead
-    4. Always save updated session
-    """
-    cl = Client()
-    cl.delay_range = [1, 3]
+def send_email(image_path):
+    if os.environ.get("SKIP_EMAIL"):
+        logger.info("SKIP_EMAIL is set, not sending email")
+        return
 
-    session_exists = os.path.exists(SESSION_FILE)
+    smtp_user = os.environ["SMTP_USER"]
+    smtp_password = os.environ["SMTP_PASSWORD"]
+    smtp_host = os.environ.get("SMTP_HOST") or "smtp.gmail.com"
+    smtp_port = int(os.environ.get("SMTP_PORT") or 465)
+    recipients = [r.strip() for r in os.environ["MAIL_TO"].split(",") if r.strip()]
 
-    if session_exists:
-        # Attempt 1: reuse saved session
-        try:
-            cl.load_settings(SESSION_FILE)
-            cl.login(IG_USERNAME, IG_PASSWORD)
-            # Validate session with a test request
-            cl.get_timeline_feed()
-            logger.info("✅ Logged in with saved session")
-            return cl
-        except LoginRequired:
-            logger.warning("⚠️ Saved session expired, trying fresh login...")
-        except Exception as e:
-            logger.warning(f"⚠️ Session load failed: {e}")
-
-    # Attempt 2: fresh login
-    try:
-        cl = Client()
-        cl.delay_range = [1, 3]
-        cl.login(IG_USERNAME, IG_PASSWORD)
-        cl.dump_settings(SESSION_FILE)
-        logger.info("✅ Fresh login successful, session saved")
-        return cl
-    except Exception as e:
-        logger.error(f"❌ Login failed completely: {e}")
-        raise
-
-
-def post_story(image_path):
-    highlight_title = "Veckan på I"
-
-    cl = login_user()
-
-    story = cl.photo_upload_to_story(image_path, caption="Veckan på I")
-    print("✅ Story posted successfully!")
-
-    # Find existing highlight by title
-    highlights = cl.user_highlights(cl.user_id)
-    highlight_id = None
-
-    for h in highlights:
-        if h.title == highlight_title:
-            highlight_id = h.pk
-            break
-
-    if not highlight_id:
-        raise Exception(f'❌ Highlight "{highlight_title}" not found')
-
-    # Add story to highlight
-    cl.highlight_add_stories(
-        highlight_id=highlight_id,
-        story_ids=[story.pk],
+    week = monday.isocalendar().week
+    msg = EmailMessage()
+    msg["Subject"] = f"Veckan på I – vecka {week}"
+    msg["From"] = smtp_user
+    msg["To"] = ", ".join(recipients)
+    msg.set_content(
+        f"Hej!\n\n"
+        f"Här är veckans story för vecka {week} "
+        f"({monday:%d/%m} – {sunday:%d/%m}), {len(this_week_events)} event i kalendern.\n\n"
+        f"Lägg upp den som story och lägg till den i highlighten \"Veckan på I\".\n\n"
+        f"/Automatiskt utskick"
     )
-    print(f'⭐ Story added to highlight "{highlight_title}"')
 
-    # Save updated session for next run
-    cl.dump_settings(SESSION_FILE)
-    logger.info("💾 Updated session saved")
+    with open(image_path, "rb") as f:
+        msg.add_attachment(
+            f.read(),
+            maintype="image",
+            subtype="png",
+            filename=f"veckan_pa_i_v{week}.png",
+        )
+
+    with smtplib.SMTP_SSL(smtp_host, smtp_port) as server:
+        server.login(smtp_user, smtp_password)
+        server.send_message(msg)
+
+    logger.info(f"✅ Email sent to {', '.join(recipients)}")
 
 
-post_story(OUTPUT_FILE)
+send_email(OUTPUT_FILE)
