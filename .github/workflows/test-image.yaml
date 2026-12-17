@@ -5,9 +5,9 @@ on:
   workflow_dispatch:
     inputs:
       week_date:
-        description: 'Valfritt: ett datum i veckan som ska användas (YYYY-MM-DD). Tomt = denna vecka.'
+        description: 'Optional date in the week to use (YYYY-MM-DD). Empty = this week'
         required: false
-        default: ''
+        type: string
 
 jobs:
   generate-image:
