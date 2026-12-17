@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: '0 8 * * MON'  # Every Monday at 08:00 UTC
   workflow_dispatch:  # Also allow manual trigger
+    inputs:
+      week_date:
+        description: 'Valfritt: ett datum i veckan som ska användas (YYYY-MM-DD). Tomt = denna vecka.'
+        required: false
+        default: ''
 
 jobs:
   email_story:
@@ -40,6 +45,7 @@ jobs:
           MAIL_TO: ${{ secrets.MAIL_TO }}
           SMTP_HOST: ${{ secrets.SMTP_HOST }}  # optional, defaults to smtp.gmail.com
           SMTP_PORT: ${{ secrets.SMTP_PORT }}  # optional, defaults to 465
+          WEEK_DATE: ${{ inputs.week_date }}  # empty on scheduled runs
         run: python v3.py
 
       # Keep a copy of the image in the run as a backup

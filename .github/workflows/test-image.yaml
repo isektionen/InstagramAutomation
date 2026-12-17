@@ -3,6 +3,11 @@ name: Test Event Image
 # Manual only: generates the image and uploads it as an artifact, without emailing anyone.
 on:
   workflow_dispatch:
+    inputs:
+      week_date:
+        description: 'Valfritt: ett datum i veckan som ska användas (YYYY-MM-DD). Tomt = denna vecka.'
+        required: false
+        default: ''
 
 jobs:
   generate-image:
@@ -36,6 +41,7 @@ jobs:
       - name: Generate image
         env:
           SKIP_EMAIL: "1"
+          WEEK_DATE: ${{ inputs.week_date }}
         run: python v3.py
 
       - name: Upload generated image

@@ -29,7 +29,9 @@ c = Calendar(response.text)
 # ============================================================
 # 2. Calculate this week's Monday–Sunday
 # ============================================================
-today = datetime.now()
+# WEEK_DATE (YYYY-MM-DD) picks the week containing that date; defaults to this week
+week_date = os.environ.get("WEEK_DATE", "").strip()
+today = datetime.strptime(week_date, "%Y-%m-%d") if week_date else datetime.now()
 monday = today - timedelta(days=today.weekday())
 sunday = monday + timedelta(days=6)
 monday = monday.replace(hour=0, minute=0, second=0, microsecond=0)
@@ -65,13 +67,16 @@ weekday_map = {
 }
 
 for event in this_week_events:
-    weekday = event.begin.datetime.weekday()
+    # The calendar feed is in UTC; show local Swedish time
+    start = event.begin.datetime.astimezone(stockholm_tz)
+    end = event.end.datetime.astimezone(stockholm_tz)
+    weekday = start.weekday()
     if weekday in weekday_map:
         events_by_day[weekday_map[weekday]].append(
             {
                 "name": event.name,
-                "start_time": event.begin.datetime.strftime("%H:%M"),
-                "end_time": event.end.datetime.strftime("%H:%M"),
+                "start_time": start.strftime("%H:%M"),
+                "end_time": end.strftime("%H:%M"),
             }
         )
 
